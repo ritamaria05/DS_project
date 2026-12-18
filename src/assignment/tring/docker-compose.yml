@@ -16,35 +16,35 @@ services:
   server:
     <<: *common
     hostname: server
-    command: ["assignment.mutextokenring.Server", "0.0.0.0"]
+    command: ["assignment.tring.Server", "0.0.0.0"]
 
   # Each peer: Peer <next-IP> <server-IP> [start]
   p1:
     <<: *common
     hostname: p1
-    command: ["assignment.mutextokenring.Peer", "p2", "server"]
+    command: ["assignment.tring.Peer", "p2", "server"]
   p2:
     <<: *common
     hostname: p2
-    command: ["assignment.mutextokenring.Peer", "p3", "server"]
+    command: ["assignment.tring.Peer", "p3", "server"]
     depends_on: [server]
 
   p3:
     <<: *common
     hostname: p3
-    command: ["assignment.mutextokenring.Peer", "p4", "server"]
+    command: ["assignment.tring.Peer", "p4", "server"]
     depends_on: [server]
 
   p4:
     <<: *common
     hostname: p4
-    command: ["assignment.mutextokenring.Peer", "p5", "server"]
+    command: ["assignment.tring.Peer", "p5", "server"]
     depends_on: [server]
 
   p5:
     <<: *common
     hostname: p5
-    command: ["assignment.mutextokenring.Peer", "p1", "server"]   # closes the ring
+    command: ["assignment.tring.Peer", "p1", "server"]   # closes the ring
     depends_on: [server]
 
 networks:
