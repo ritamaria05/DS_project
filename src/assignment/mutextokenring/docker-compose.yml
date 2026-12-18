@@ -1,0 +1,51 @@
+# Token ring: 5 peers (p1..p5 = machines m1..m5) + calculator server (m6)
+# Run from this folder:  docker compose up --build
+# Stop:
+# Ctrl+C, then  docker compose down
+
+# Shared settings for every container (YAML anchor, reused below with <<: *common)
+x-common: &common
+  build:
+    context: ../../..        # project_repo (where the Dockerfile is)
+    dockerfile: Dockerfile
+  image: ds-project          # one image, used by all 6 containers
+  networks: [ring]
+
+services:
+  # m6: calculator server, listens on all its addresses, port 20000
+  server:
+    <<: *common
+    hostname: server
+    command: ["assignment.mutextokenring.Server", "0.0.0.0"]
+
+  # Each peer: Peer <next-IP> <server-IP> [start]
+  p1:
+    <<: *common
+    hostname: p1
+    command: ["assignment.mutextokenring.Peer", "p2", "server"]
+  p2:
+    <<: *common
+    hostname: p2
+    command: ["assignment.mutextokenring.Peer", "p3", "server"]
+    depends_on: [server]
+
+  p3:
+    <<: *common
+    hostname: p3
+    command: ["assignment.mutextokenring.Peer", "p4", "server"]
+    depends_on: [server]
+
+  p4:
+    <<: *common
+    hostname: p4
+    command: ["assignment.mutextokenring.Peer", "p5", "server"]
+    depends_on: [server]
+
+  p5:
+    <<: *common
+    hostname: p5
+    command: ["assignment.mutextokenring.Peer", "p1", "server"]   # closes the ring
+    depends_on: [server]
+
+networks:
+  ring:

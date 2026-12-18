@@ -1,20 +1,25 @@
 package assignment.mutextokenring;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.Scanner;
+import java.util.Random;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
+import poisson.PoissonProcess;
 
 public class Peer {
+	static final int TOKEN_PORT = 3000;
+	static final String LISTEN_ALL = "0.0.0.0";
     String host;
     Logger logger;
-
+	
     public Peer(String hostname) {
 	host   = hostname;
 	logger = Logger.getLogger("logfile");
@@ -29,164 +34,149 @@ public class Peer {
     }
     
     public static void main(String[] args) throws Exception {
-	Peer peer = new Peer(args[0]);
-	System.out.printf("new peer @ host=%s\n", args[0]);
-	new Thread(new Server1(args[0], Integer.parseInt(args[1]), peer.logger)).start();
-	new Thread(new Client(args[0], peer.logger)).start();
+		if(args.length<2){
+			System.out.println("usage: peer <next-IP> <server-IP> [start]");
+            return;
+		}
+		String nextIP = args[0];
+		String serverIP = args[1];
+		boolean starter = args.length > 2 && args[2].equals("start");
+		ConcurrentLinkedQueue<String> q = new ConcurrentLinkedQueue<>();
+
+		String myHost = InetAddress.getLocalHost().getHostName();
+        Peer peer = new Peer(myHost);
+        peer.logger.info(() -> "new peer @ host=" + myHost + ", next=" + nextIP + ", server=" + serverIP);
+		TokenListener listener = new TokenListener(nextIP, peer.logger, TOKEN_PORT, LISTEN_ALL, q, serverIP);
+		RequestGenerator rg = new RequestGenerator(q, peer.logger);
+		new Thread(listener).start();
+		new Thread(rg).start();
+		if (starter) {
+            peer.logger.info("I am the starter: injecting the first token");
+            listener.handleToken();
+        }
     }
 }
 
-class Server1 implements Runnable {
-    String       host;
-    int          port;
-    ServerSocket server;
-    Logger       logger;
-    
-    public Server1(String host, int port, Logger logger) throws Exception {
-	this.host   = host;
-	this.port   = port;
-	this.logger = logger;
-        server = new ServerSocket(port, 1, InetAddress.getByName(host));
+class TokenListener implements Runnable {
+	static final int SERVER_PORT = 20000;
+	static final String TOKEN = "fcup";
+	String nextIP;
+	String serverIP;
+    @SuppressWarnings("NonConstantLogger")
+	Logger logger;
+	int tokenPort;
+	ServerSocket server;
+	ConcurrentLinkedQueue<String> q;
+
+    public TokenListener(String nextIP, Logger logger, int tokenPort, String ipAddress, ConcurrentLinkedQueue<String> q, String serverIP) throws IOException {
+		this.nextIP = nextIP;
+		this.logger = logger;
+		this.tokenPort = tokenPort;
+		this.serverIP = serverIP;
+		this.q = q;
+		this.server = new ServerSocket(tokenPort, 1, InetAddress.getByName(ipAddress));
+		
     }
 
     @Override
-    public void run() {
-	try {
-	    logger.info("server: endpoint running at port " + port + " ...");
-	    while(true) {
-		try {
-		    Socket client = server.accept();
-		    String clientAddress = client.getInetAddress().getHostAddress();
-		    logger.info("server: new connection from " + clientAddress);
-		    new Thread(new Connection(clientAddress, client, logger)).start();
-		}catch(Exception e) {
-		    e.printStackTrace();
-		}    
-	    }
-	} catch (Exception e) {
-	     e.printStackTrace();
+	public void run() { // the thread's body
+		while(true){
+			try (
+				Socket s = server.accept();
+				BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
+			) {
+				String token = in.readLine();
+				if(TOKEN.equals(token)){
+					logger.info("got token from previous peer");
+					handleToken();
+					
+				} else {
+					logger.warning(() -> "expected token, got: " + token);
+				}
+			} catch (Exception e) {
+				logger.severe(() -> "error while receiving the token: " + e.getMessage());
+			}
+		}
 	}
-    }
+
+	public void passToken() throws InterruptedException {
+		Thread.sleep(1000);
+		boolean sent = false;
+		while(!sent){
+			try (
+			Socket s = new Socket(nextIP, tokenPort);
+			PrintWriter out = new PrintWriter(s.getOutputStream(), true);) {
+				out.println(TOKEN);
+				sent = true;
+				logger.info(() -> "token was passed to " + nextIP + " successfully.");
+			} catch (Exception e) {
+				logger.severe(() -> "could not pass token to " + nextIP + ": " + e.getMessage());
+				Thread.sleep(1000);
+		}
+		}
+	}
+
+	public void handleToken() throws InterruptedException {
+		int size = q.size();
+		if (size==0){
+			passToken();
+		} else {
+			try (Socket s = new Socket(serverIP, SERVER_PORT);
+				PrintWriter out = new PrintWriter(s.getOutputStream(), true);
+				BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()))) {
+				while(size>0){
+					String request = q.poll();
+					out.println(request);
+					String answer = in.readLine();
+					if(answer == null || answer.startsWith("error:")){
+						logger.warning(answer);
+					} else {
+						logger.info(() -> request + " = " + answer);
+					}
+					size--;
+				}
+			} catch (Exception e) {
+				logger.severe(() -> "token could not be handled: " + e.getMessage());
+			}
+			passToken();
+		}
+	}
 }
 
-class Connection implements Runnable {
-    String clientAddress;
-    Socket clientSocket;
-    Logger logger;
+class RequestGenerator implements Runnable {
+	static final String[] OPS = {"add", "sub", "mul", "div"};
+	ConcurrentLinkedQueue<String> q;
+	Logger logger;
+	PoissonProcess pp;
+	Random random;
 
-    public Connection(String clientAddress, Socket clientSocket, Logger logger) {
-	this.clientAddress = clientAddress;
-	this.clientSocket  = clientSocket;
-	this.logger        = logger;
+    public RequestGenerator(ConcurrentLinkedQueue<String> q, Logger logger) {
+		this.q = q;
+		this.logger = logger;
+		this.random = new Random();
+		this.pp = new PoissonProcess(4.0, random);
     }
-
-    @Override
-    public void run() {
-	/*
-	 * prepare socket I/O channels
-	 */
-	try {
-	    BufferedReader in = new BufferedReader(new InputStreamReader(clientSocket.getInputStream()));    
-	    PrintWriter out = new PrintWriter(clientSocket.getOutputStream(), true);
 	
-	    String command;
-	    command = in.readLine();
-	    logger.info("server: message from host " + clientAddress + "[command = " + command + "]");
-	    /*
-	     * parse command
-	     */
-	    Scanner sc = new Scanner(command);
-	    String  op = sc.next();	    
-	    double  x  = Double.parseDouble(sc.next());
-	    double  y  = Double.parseDouble(sc.next());
-	    double  result = 0.0; 
-	    /*
-	     * execute op
-	     */
-	    switch(op) {
-	    case "add": result = x + y; break;
-	    case "sub": result = x - y; break;
-	    case "mul": result = x * y; break;
-	    case "div": result = x / y; break;
-	    }  
-	    /*
-	     * send result
-	     */
-	    out.println(String.valueOf(result));
-	    out.flush();
-	    /*
-	     * close connection
-	     */
-	    clientSocket.close();
-        sc.close();
-	} catch(Exception e) {
-	    e.printStackTrace();
+    @SuppressWarnings("UseSpecificCatch")
+    @Override
+	public void run(){
+		while(true){
+			try {
+				double time = pp.timeForNextEvent() * 60 * 1000;
+				Thread.sleep((long) (time));
+				String op = OPS[random.nextInt(OPS.length)];
+				double a = random.nextDouble(100);
+				double b = random.nextDouble(100);
+				String command  = op + ":" + a + ":" + b;
+				q.add(command);
+				logger.info(() -> "new request added to the queue: " + command);
+			} catch (Exception e) {
+				logger.severe(() -> "request generator interrupted: " + e.getMessage());
+			}
+
+		}
 	}
-    }
-}
+	
+	
 
-class Client implements Runnable {
-    String  host;
-    Logger  logger;
-    Scanner scanner;
-    
-    public Client(String host, Logger logger) throws Exception {
-	this.host    = host;
-	this.logger  = logger; 
-	this.scanner = new Scanner(System.in);
-    }
-
-    @Override 
-    public void run() {
-	try {
-	    logger.info("client: endpoint running ...\n");	
-	    /*
-	     * send messages such as:
-	     *   - ip port add x y
-	     *   - ip port sub x y
-	     *   - ip port mul x y
-	     *   - ip port div x y
-	     * where x, y are floting point values and ip is the address of the server
-	     */
-	    while (true) {
-		try {
-		    /*
-		     * read command
-		     */
-		    System.out.print("$ ");
-		    String server  = scanner.next();
-		    String port    = scanner.next();
-		    String command = scanner.nextLine();
-		    /* 
-		     * make connection
-		     */
-		    Socket socket  = new Socket(InetAddress.getByName(server), Integer.parseInt(port));
-		    logger.info("client: connected to server " + socket.getInetAddress() + "[port = " + socket.getPort() + "]");
-		    /*
-		     * prepare socket I/O channels
-		     */
-		    PrintWriter   out = new PrintWriter(socket.getOutputStream(), true);
-		    BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));    
-		    /*
-		     * send command
-		     */
-		    out.println(command);
-		    out.flush();	    
-		    /*
-		     * receive result
-		     */
-		    String result = in.readLine();
-		    System.out.printf("= %f\n", Double.parseDouble(result));
-		    /*
-		     * close connection
-		     */
-		    socket.close();
-		} catch(Exception e) {
-		    e.printStackTrace();
-		}   
-	    }
-	} catch(Exception e) {
-	    e.printStackTrace();
-	}   	    
-    }
 }
