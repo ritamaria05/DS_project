@@ -1,4 +1,4 @@
-package assignment.tring;
+package ds.assignment.tring;
 
 import java.io.BufferedReader;
 import java.io.IOException;

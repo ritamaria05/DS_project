@@ -6,7 +6,7 @@
 # Shared settings for every container (YAML anchor, reused below with <<: *common)
 x-common: &common
   build:
-    context: ../../..        # project_repo (where the Dockerfile is)
+    context: ../../../..       # project_repo (where the Dockerfile is)
     dockerfile: Dockerfile
   image: ds-project          # one image, used by all 6 containers
   networks: [ring]
@@ -16,35 +16,36 @@ services:
   server:
     <<: *common
     hostname: server
-    command: ["assignment.tring.Server", "0.0.0.0"]
+    command: ["ds.assignment.tring.Server", "0.0.0.0"]
 
-  # Each peer: Peer <next-IP> <server-IP> [start]
+  # Each peer: Peer <server-IP> <ring> [start]
   p1:
     <<: *common
     hostname: p1
-    command: ["assignment.tring.Peer", "p2", "server"]
+    command: ["ds.assignment.tring.Peer", "server", "p1,p2,p3,p4,p5", "start"]
+    depends_on: [server]
   p2:
     <<: *common
     hostname: p2
-    command: ["assignment.tring.Peer", "p3", "server"]
+    command: ["ds.assignment.tring.Peer", "server", "p1,p2,p3,p4,p5"]
     depends_on: [server]
 
   p3:
     <<: *common
     hostname: p3
-    command: ["assignment.tring.Peer", "p4", "server"]
+    command: ["ds.assignment.tring.Peer", "server", "p1,p2,p3,p4,p5"]
     depends_on: [server]
 
   p4:
     <<: *common
     hostname: p4
-    command: ["assignment.tring.Peer", "p5", "server"]
+    command: ["ds.assignment.tring.Peer", "server", "p1,p2,p3,p4,p5"]
     depends_on: [server]
 
   p5:
     <<: *common
     hostname: p5
-    command: ["assignment.tring.Peer", "p1", "server"]   # closes the ring
+    command: ["ds.assignment.tring.Peer", "server", "p1,p2,p3,p4,p5"]
     depends_on: [server]
 
 networks:
