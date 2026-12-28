@@ -1,2 +1,4 @@
 *_peer.log
 out/
+.venv
+__pycache__/

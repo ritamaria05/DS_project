@@ -18,25 +18,30 @@ import poisson.PoissonProcess;
 
 class PeerValue {
     private double v;
-    public PeerValue(double v){
+
+    public PeerValue(double v) {
         this.v = v;
+        System.out.println("VALUE " + v);
     }
 
     public synchronized double getValue() {
         return v;
     }
 
-    public synchronized double updateValue(double newValue){
+    public synchronized double updateValue(double newValue) {
         double oldValue = v;
-        v = (v+newValue)/2;
+        v = (v + newValue) / 2;
+        System.out.println("VALUE " + v);
         return oldValue;
     }
 
-    public synchronized double addChange(double change){
+    public synchronized double addChange(double change) {
         v += change;
+        System.out.println("VALUE " + v);
         return v;
     }
 }
+
 public class Peer {
 	static final String LISTEN_ALL = "0.0.0.0";
     String host;
@@ -214,7 +219,9 @@ class Synchronizer implements Runnable {
         this.v = v;
         this.map = map;
         this.random = new Random();
-        this.pp = new PoissonProcess(2.0, random);
+        String lambdaText = System.getenv("LAMBDA");
+        double lambda = (lambdaText == null) ? 2.0 : Double.parseDouble(lambdaText);
+        this.pp = new PoissonProcess(lambda, random);
         this.logger = logger;
     }
     public void run(){

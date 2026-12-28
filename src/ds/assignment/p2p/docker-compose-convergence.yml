@@ -1,0 +1,112 @@
+x-common: &common
+  build:
+    context: ../../../..
+    dockerfile: Dockerfile
+  image: ds-project
+  networks: [connections]
+  environment:
+    LAMBDA: "${LAMBDA:-2.0}"
+
+services:
+  p1:
+    <<: *common
+    hostname: p1
+    command: ["ds.assignment.p2p.Peer", "1"]
+
+  p2:
+    <<: *common
+    hostname: p2
+    command: ["ds.assignment.p2p.Peer", "0", "p1"]
+
+  p3:
+    <<: *common
+    hostname: p3
+    command: ["ds.assignment.p2p.Peer", "0", "p2"]
+
+  p4:
+    <<: *common
+    hostname: p4
+    command: ["ds.assignment.p2p.Peer", "0", "p1"]
+
+  p5:
+    <<: *common
+    hostname: p5
+    command: ["ds.assignment.p2p.Peer", "0", "p4"]
+
+  p6:
+    <<: *common
+    hostname: p6
+    command: ["ds.assignment.p2p.Peer", "0", "p4"]
+
+  p7:
+    <<: *common
+    hostname: p7
+    command: ["ds.assignment.p2p.Peer", "0", "p6"]
+
+  p8:
+    <<: *common
+    hostname: p8
+    command: ["ds.assignment.p2p.Peer", "0", "p5"]
+
+  p9:
+    <<: *common
+    hostname: p9
+    command: ["ds.assignment.p2p.Peer", "0", "p3"]
+
+  p10:
+    <<: *common
+    hostname: p10
+    command: ["ds.assignment.p2p.Peer", "0", "p5"]
+
+  p11:
+    <<: *common
+    hostname: p11
+    command: ["ds.assignment.p2p.Peer", "0", "p3"]
+
+  p12:
+    <<: *common
+    hostname: p12
+    command: ["ds.assignment.p2p.Peer", "0", "p10"]
+
+  p13:
+    <<: *common
+    hostname: p13
+    command: ["ds.assignment.p2p.Peer", "0", "p10"]
+
+  p14:
+    <<: *common
+    hostname: p14
+    command: ["ds.assignment.p2p.Peer", "0", "p2"]
+
+  p15:
+    <<: *common
+    hostname: p15
+    command: ["ds.assignment.p2p.Peer", "0", "p12"]
+
+  p16:
+    <<: *common
+    hostname: p16
+    command: ["ds.assignment.p2p.Peer", "0", "p2"]
+
+  p17:
+    <<: *common
+    hostname: p17
+    command: ["ds.assignment.p2p.Peer", "0", "p9"]
+
+  p18:
+    <<: *common
+    hostname: p18
+    command: ["ds.assignment.p2p.Peer", "0", "p15"]
+
+  p19:
+    <<: *common
+    hostname: p19
+    command: ["ds.assignment.p2p.Peer", "0", "p11"]
+
+  p20:
+    <<: *common
+    hostname: p20
+    command: ["ds.assignment.p2p.Peer", "0", "p14"]
+
+networks:
+  connections:

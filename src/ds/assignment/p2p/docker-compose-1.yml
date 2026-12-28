@@ -14,7 +14,7 @@ x-common: &common
   networks: [connections]
 
 services:
-  # Each peer: Peer <neighbours to register with> <connections>
+# Each peer: Peer <initial value | random> [neighbours to register with]
   p1:
     <<: *common
     hostname: p1
