@@ -1,0 +1,52 @@
+# 
+# Run from this folder: 
+# docker compose -f docker-compose-2.yml up --build
+# docker compose -f docker-compose-2.yml down
+# Stop:
+# Ctrl+C, then  docker compose down
+
+# Shared settings for every container (YAML anchor, reused below with <<: *common)
+x-common: &common
+  build:
+    context: ../../../..       # project_repo (where the Dockerfile is)
+    dockerfile: Dockerfile
+  image: ds-project          # one image, used by all 6 containers
+  networks: [connections]
+
+services:
+  # Each peer: Peer <initial value | random> [neighbours to register with]
+  p1:
+    <<: *common
+    hostname: p1
+    command: ["ds.assignment.p2p.Peer", "1", "p2"]
+  p2:
+    <<: *common
+    hostname: p2
+    command: ["ds.assignment.p2p.Peer", "0", "p3,p4"]
+
+  p3:
+    <<: *common
+    hostname: p3
+    command: ["ds.assignment.p2p.Peer", "0"]
+
+  p4:
+    <<: *common
+    hostname: p4
+    command: ["ds.assignment.p2p.Peer", "0", "p5,p6"]
+
+  p5:
+    <<: *common
+    hostname: p5
+    command: ["ds.assignment.p2p.Peer", "0"]
+  p6:
+    <<: *common
+    hostname: p6
+    command: ["ds.assignment.p2p.Peer", "0"]
+
+networks:
+  connections:
+
+
+# p1 → p2        p2 adds p1, p1 adds p2
+# p2 → p3, p4    p3 and p4 add p2, p2 adds both
+# p4 → p5, p6    p5 and p6 add p4, p4 adds both
