@@ -9,7 +9,11 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
@@ -50,22 +54,14 @@ public class Peer {
             String links = args[0];
             String[] linkList = links.split(",");
             Listener l = new Listener(myPeer.logger, myHost, myPeer.clock, myPeer.q);
-            new Thread(l).start();
             for (String peer : linkList) {
                 myPeer.addPeer(peer);
             }
             for(String peer : linkList) {
                 myPeer.connectPeer(peer);
             }
-            int c = myPeer.clock.tick();
-            String msg = "word:" + c + ":" + myPeer.host + ":hello";
-            Message m = new Message(c, "hello", myPeer.host);
-            myPeer.q.addMessage(m);
-            myPeer.logger.info("queue size:" + myPeer.q.size());
-            for(PrintWriter out : myPeer.connections.values()){
-                out.println(msg);
-            }
-            myPeer.logger.info("sent " + msg);
+            new Thread(l).start();
+            myPeer.writeMessage("word", "hello");
             myPeer.logger.info(() -> myHost + " table:" + myPeer.IPTable);
         }
     }
@@ -98,6 +94,21 @@ public class Peer {
                 Thread.sleep(1000);
             }
         }
+    }
+
+    public synchronized void writeMessage(String type, String rest){
+        int c = clock.tick();
+        String msg = type + ":" + c + ":" + host + ":" + rest;
+        if("word".equals(type)){
+            Message m = new Message(c, rest, host);
+            q.addMessage(m);
+            logger.info("queue size:" + q.size());
+        }
+        for(PrintWriter out : connections.values()){
+            out.println(msg);
+        }
+        logger.info("sent:" + msg);
+
     }
 }
 
@@ -158,6 +169,7 @@ class ConnectionHandler implements Runnable {
                     q.addMessage(m);
                     logger.info("queue size:" + q.size());
                     logger.info("Message added to queue:" + m.toString());
+                    
                 }
                 
             }
@@ -210,13 +222,19 @@ class Message implements Comparable<Message> {
         String msg = timestamp + ":" + sender + ":" + text;
         return msg;
     }
+    public synchronized String getKey(){
+        String msg = timestamp + ":" + sender;
+        return msg;
+    }
 }
 
 class MessageQueue {
     PriorityQueue<Message> q;
+    Map<String,Set<String>> map;
 
     public MessageQueue() {
         q = new PriorityQueue<>();
+        map = new HashMap<>();
     }
 
     public synchronized void addMessage(Message m){
@@ -225,6 +243,15 @@ class MessageQueue {
 
     public synchronized int size(){
         return q.size();
+    }
+
+    public synchronized int addAck(String key, String peer){
+        if(!map.containsKey(key)){
+            Set<String> s = new HashSet<>();
+            map.put(key, s);
+        }
+        map.get(key).add(peer);
+        return map.get(key).size();
     }
 
     
