@@ -53,7 +53,7 @@ public class Peer {
         } else {
             String links = args[0];
             String[] linkList = links.split(",");
-            Listener l = new Listener(myPeer.logger, myHost, myPeer.clock, myPeer.q);
+            Listener l = new Listener(myPeer.logger, myHost, myPeer.clock, myPeer.q, myPeer);
             for (String peer : linkList) {
                 myPeer.addPeer(peer);
             }
@@ -103,12 +103,19 @@ public class Peer {
             Message m = new Message(c, rest, host);
             q.addMessage(m);
             logger.info("queue size:" + q.size());
+        } else if("ack".equals(type)){
+            int v = q.addAck(rest, host);
+            logger.info(rest + " has " + v + " acks");
         }
         for(PrintWriter out : connections.values()){
             out.println(msg);
         }
         logger.info("sent:" + msg);
 
+    }
+
+    public synchronized String getHost(){
+        return host;
     }
 }
 
@@ -119,12 +126,14 @@ class Listener implements Runnable {
     ServerSocket server;
     LamportClock clock;
     MessageQueue q;
+    Peer p;
 
-    public Listener(Logger logger, String ipAddress, LamportClock clock, MessageQueue q) throws IOException {
+    public Listener(Logger logger, String ipAddress, LamportClock clock, MessageQueue q, Peer p) throws IOException {
         this.logger = logger;
         this.server = new ServerSocket(PEER_PORT, 50, InetAddress.getByName(ipAddress));
         this.clock = clock;
         this.q = q;
+        this.p = p;
     }
 
     @Override
@@ -132,7 +141,7 @@ class Listener implements Runnable {
         while (true) {
             try {
                 Socket s = server.accept();
-                ConnectionHandler ch = new ConnectionHandler(s, logger, clock, q);
+                ConnectionHandler ch = new ConnectionHandler(s, logger, clock, q, p);
                 new Thread(ch).start();
             } catch (Exception e) {
                 logger.warning(() -> "error: " + e.getMessage());
@@ -147,12 +156,14 @@ class ConnectionHandler implements Runnable {
     Logger logger;
     LamportClock clock;
     MessageQueue q;
+    Peer p;
 
-    public ConnectionHandler(Socket s, Logger logger, LamportClock clock, MessageQueue q) {
+    public ConnectionHandler(Socket s, Logger logger, LamportClock clock, MessageQueue q, Peer p) {
         this.s = s;
         this.logger = logger;
         this.clock = clock;
         this.q = q;
+        this.p = p;
     }
     @Override
     public void run() {
@@ -167,11 +178,13 @@ class ConnectionHandler implements Runnable {
                 if("word".equals(inputList[0])){
                     Message m = new Message(c, inputList[3], inputList[2]);
                     q.addMessage(m);
+                    p.writeMessage("ack", m.getKey());
                     logger.info("queue size:" + q.size());
                     logger.info("Message added to queue:" + m.toString());
-                    
+                } else if("ack".equals(inputList[0])){
+                    int v = q.addAck(inputList[3], inputList[2]);
+                    logger.info(inputList[3] + " has " + v + " acks");
                 }
-                
             }
         } catch (Exception e) {
             logger.warning(() -> "Error handling a connection: " + e);
@@ -231,6 +244,7 @@ class Message implements Comparable<Message> {
 class MessageQueue {
     PriorityQueue<Message> q;
     Map<String,Set<String>> map;
+    private static final int ACKS_NEEDED = 5;
 
     public MessageQueue() {
         q = new PriorityQueue<>();
@@ -251,8 +265,23 @@ class MessageQueue {
             map.put(key, s);
         }
         map.get(key).add(peer);
-        return map.get(key).size();
+        int count = map.get(key).size();
+        deliver();
+        return count;
     }
+
+    private synchronized void deliver() {
+    while (!q.isEmpty()) {
+        Message head = q.peek();
+        Set<String> acks = map.get(head.getKey());
+        if (acks == null || acks.size() < ACKS_NEEDED) {
+            return;
+        }
+        q.poll();
+        map.remove(head.getKey());
+        System.out.println("DELIVERED " + head);
+    }
+}
 
     
 }
