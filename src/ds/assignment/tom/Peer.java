@@ -58,7 +58,7 @@ public class Peer {
                 myPeer.connectPeer(peer);
             }
             int c = myPeer.clock.tick();
-            String msg = c + ":" + myPeer.host + ":hello";
+            String msg = "word:" + c + ":" + myPeer.host + ":hello";
             Message m = new Message(c, "hello", myPeer.host);
             myPeer.q.addMessage(m);
             myPeer.logger.info("queue size:" + myPeer.q.size());
@@ -149,14 +149,17 @@ class ConnectionHandler implements Runnable {
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));) {
             String input;
             while ((input = in.readLine()) != null) {
-                String[] inputList = input.split(":",3);
-                int c = Integer.parseInt(inputList[0]);
+                String[] inputList = input.split(":",4);
+                int c = Integer.parseInt(inputList[1]);
                 int cUpdate = clock.update(c);
-                Message m = new Message(c, inputList[2], inputList[1]);
-                q.addMessage(m);
-                logger.info("queue size:" + q.size());
-                logger.info("Message added to queue:" + m.toString());
                 logger.info("clock is now " + cUpdate);
+                if("word".equals(inputList[0])){
+                    Message m = new Message(c, inputList[3], inputList[2]);
+                    q.addMessage(m);
+                    logger.info("queue size:" + q.size());
+                    logger.info("Message added to queue:" + m.toString());
+                }
+                
             }
         } catch (Exception e) {
             logger.warning(() -> "Error handling a connection: " + e);
