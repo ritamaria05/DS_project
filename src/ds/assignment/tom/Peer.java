@@ -1,6 +1,8 @@
 package ds.assignment.tom;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
@@ -9,15 +11,19 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Random;
+import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
+import poisson.PoissonProcess;
 
 public class Peer {
     private final String host;
@@ -26,6 +32,8 @@ public class Peer {
     private final ConcurrentHashMap<String, PrintWriter> connections;
     private final LamportClock clock;
     private final MessageQueue q;
+    PoissonProcess pp;
+    Random random;
 
     public Peer(String hostname) {
         host = hostname;
@@ -34,6 +42,8 @@ public class Peer {
         connections = new ConcurrentHashMap<>();
         clock = new LamportClock();
         q = new MessageQueue();
+        random = new Random();
+        pp = new PoissonProcess(1, random);
         try {
             FileHandler handler = new FileHandler("./" + hostname + "_peer.log", true);
             logger.addHandler(handler);
@@ -57,12 +67,19 @@ public class Peer {
             for (String peer : linkList) {
                 myPeer.addPeer(peer);
             }
-            for(String peer : linkList) {
+            for (String peer : linkList) {
                 myPeer.connectPeer(peer);
             }
             new Thread(l).start();
-            myPeer.writeMessage("word", "hello");
+            ArrayList<String> words = myPeer.readFile("words.txt");
             myPeer.logger.info(() -> myHost + " table:" + myPeer.IPTable);
+            while (true) {
+                double time = myPeer.pp.timeForNextEvent() * 1000;
+                Thread.sleep((long) (time));
+                String word = words.get(myPeer.random.nextInt(words.size()));
+                myPeer.writeMessage("word", word);
+            }
+
         }
     }
 
@@ -82,7 +99,7 @@ public class Peer {
 
     public void connectPeer(String name) throws InterruptedException {
         boolean connected = false;
-        while(!connected){
+        while (!connected) {
             try {
                 Socket s = new Socket();
                 s.connect(new InetSocketAddress(IPTable.get(name), Listener.PEER_PORT), 2000);
@@ -96,26 +113,36 @@ public class Peer {
         }
     }
 
-    public synchronized void writeMessage(String type, String rest){
+    public synchronized void writeMessage(String type, String rest) {
         int c = clock.tick();
         String msg = type + ":" + c + ":" + host + ":" + rest;
-        if("word".equals(type)){
+        if ("word".equals(type)) {
             Message m = new Message(c, rest, host);
             q.addMessage(m);
             logger.info("queue size:" + q.size());
-        } else if("ack".equals(type)){
+        } else if ("ack".equals(type)) {
             int v = q.addAck(rest, host);
             logger.info(rest + " has " + v + " acks");
         }
-        for(PrintWriter out : connections.values()){
+        for (PrintWriter out : connections.values()) {
             out.println(msg);
         }
         logger.info("sent:" + msg);
 
     }
 
-    public synchronized String getHost(){
+    public synchronized String getHost() {
         return host;
+    }
+
+    public ArrayList<String> readFile(String filename) throws FileNotFoundException {
+        ArrayList<String> lines = new ArrayList<>();
+        try (Scanner reader = new Scanner(new File(filename))) {
+            while (reader.hasNextLine()) {
+                lines.add(reader.nextLine());
+            }
+        }
+        return lines;
     }
 }
 
@@ -165,23 +192,24 @@ class ConnectionHandler implements Runnable {
         this.q = q;
         this.p = p;
     }
+
     @Override
     public void run() {
         try (
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));) {
             String input;
             while ((input = in.readLine()) != null) {
-                String[] inputList = input.split(":",4);
+                String[] inputList = input.split(":", 4);
                 int c = Integer.parseInt(inputList[1]);
                 int cUpdate = clock.update(c);
                 logger.info("clock is now " + cUpdate);
-                if("word".equals(inputList[0])){
+                if ("word".equals(inputList[0])) {
                     Message m = new Message(c, inputList[3], inputList[2]);
                     q.addMessage(m);
                     p.writeMessage("ack", m.getKey());
                     logger.info("queue size:" + q.size());
                     logger.info("Message added to queue:" + m.toString());
-                } else if("ack".equals(inputList[0])){
+                } else if ("ack".equals(inputList[0])) {
                     int v = q.addAck(inputList[3], inputList[2]);
                     logger.info(inputList[3] + " has " + v + " acks");
                 }
@@ -196,17 +224,17 @@ class ConnectionHandler implements Runnable {
 class LamportClock {
     private int counter;
 
-    public LamportClock(){
+    public LamportClock() {
         counter = 0;
     }
 
-    public synchronized int tick(){
+    public synchronized int tick() {
         counter++;
         return counter;
     }
 
-    public synchronized int update(int t){
-        counter = Math.max(counter, t)+1;
+    public synchronized int update(int t) {
+        counter = Math.max(counter, t) + 1;
         return counter;
     }
 }
@@ -216,26 +244,27 @@ class Message implements Comparable<Message> {
     private final String text;
     private final String sender;
 
-    public Message(int timestamp, String text, String sender){
+    public Message(int timestamp, String text, String sender) {
         this.timestamp = timestamp;
         this.sender = sender;
         this.text = text;
     }
 
     @Override
-    public int compareTo(Message other){
-        if(timestamp != other.timestamp){
+    public int compareTo(Message other) {
+        if (timestamp != other.timestamp) {
             return Integer.compare(timestamp, other.timestamp);
         }
         return sender.compareTo(other.sender);
     }
 
     @Override
-    public String toString(){
+    public String toString() {
         String msg = timestamp + ":" + sender + ":" + text;
         return msg;
     }
-    public synchronized String getKey(){
+
+    public synchronized String getKey() {
         String msg = timestamp + ":" + sender;
         return msg;
     }
@@ -243,7 +272,7 @@ class Message implements Comparable<Message> {
 
 class MessageQueue {
     PriorityQueue<Message> q;
-    Map<String,Set<String>> map;
+    Map<String, Set<String>> map;
     private static final int ACKS_NEEDED = 5;
 
     public MessageQueue() {
@@ -251,16 +280,16 @@ class MessageQueue {
         map = new HashMap<>();
     }
 
-    public synchronized void addMessage(Message m){
+    public synchronized void addMessage(Message m) {
         q.add(m);
     }
 
-    public synchronized int size(){
+    public synchronized int size() {
         return q.size();
     }
 
-    public synchronized int addAck(String key, String peer){
-        if(!map.containsKey(key)){
+    public synchronized int addAck(String key, String peer) {
+        if (!map.containsKey(key)) {
             Set<String> s = new HashSet<>();
             map.put(key, s);
         }
@@ -271,17 +300,16 @@ class MessageQueue {
     }
 
     private synchronized void deliver() {
-    while (!q.isEmpty()) {
-        Message head = q.peek();
-        Set<String> acks = map.get(head.getKey());
-        if (acks == null || acks.size() < ACKS_NEEDED) {
-            return;
+        while (!q.isEmpty()) {
+            Message head = q.peek();
+            Set<String> acks = map.get(head.getKey());
+            if (acks == null || acks.size() < ACKS_NEEDED) {
+                return;
+            }
+            q.poll();
+            map.remove(head.getKey());
+            System.out.println("DELIVERED " + head);
         }
-        q.poll();
-        map.remove(head.getKey());
-        System.out.println("DELIVERED " + head);
     }
-}
 
-    
 }
