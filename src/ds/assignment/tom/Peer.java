@@ -11,6 +11,7 @@ import java.net.Socket;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Random;
+import java.util.PriorityQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
@@ -22,12 +23,14 @@ public class Peer {
     private final Logger logger;
     private final ConcurrentHashMap<String, String> IPTable;
     private final ConcurrentHashMap<String, PrintWriter> connections;
+    private final LamportClock clock;
 
     public Peer(String hostname) {
         host = hostname;
         logger = Logger.getLogger("logfile");
         IPTable = new ConcurrentHashMap<>();
         connections = new ConcurrentHashMap<>();
+        clock = new LamportClock();
         try {
             FileHandler handler = new FileHandler("./" + hostname + "_peer.log", true);
             logger.addHandler(handler);
@@ -47,7 +50,7 @@ public class Peer {
         } else {
             String links = args[0];
             String[] linkList = links.split(",");
-            Listener l = new Listener(myPeer.logger, myHost);
+            Listener l = new Listener(myPeer.logger, myHost, myPeer.clock);
             new Thread(l).start();
             for (String peer : linkList) {
                 myPeer.addPeer(peer);
@@ -55,9 +58,12 @@ public class Peer {
             for(String peer : linkList) {
                 myPeer.connectPeer(peer);
             }
+            int c = myPeer.clock.tick();
+            String msg = c + ":" + myPeer.host + ":hello";
             for(PrintWriter out : myPeer.connections.values()){
-                out.println("hello from " + myHost);
+                out.println(msg);
             }
+            myPeer.logger.info("sent " + msg);
             myPeer.logger.info(() -> myHost + " table:" + myPeer.IPTable);
         }
     }
@@ -98,11 +104,12 @@ class Listener implements Runnable {
     @SuppressWarnings("NonConstantLogger")
     Logger logger;
     ServerSocket server;
+    LamportClock clock;
 
-    public Listener(Logger logger, String ipAddress) throws IOException {
+    public Listener(Logger logger, String ipAddress, LamportClock clock) throws IOException {
         this.logger = logger;
         this.server = new ServerSocket(PEER_PORT, 50, InetAddress.getByName(ipAddress));
-
+        this.clock = clock;
     }
 
     @Override
@@ -110,7 +117,7 @@ class Listener implements Runnable {
         while (true) {
             try {
                 Socket s = server.accept();
-                ConnectionHandler ch = new ConnectionHandler(s, logger);
+                ConnectionHandler ch = new ConnectionHandler(s, logger, clock);
                 new Thread(ch).start();
             } catch (Exception e) {
                 logger.warning(() -> "error: " + e.getMessage());
@@ -123,10 +130,12 @@ class Listener implements Runnable {
 class ConnectionHandler implements Runnable {
     Socket s;
     Logger logger;
+    LamportClock clock;
 
-    public ConnectionHandler(Socket s, Logger logger) {
+    public ConnectionHandler(Socket s, Logger logger, LamportClock clock) {
         this.s = s;
         this.logger = logger;
+        this.clock = clock;
     }
     @Override
     public void run() {
@@ -134,11 +143,69 @@ class ConnectionHandler implements Runnable {
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));) {
             String input;
             while ((input = in.readLine()) != null) {
-                logger.info(input);
+                String[] inputList = input.split(":",3);
+                int c = Integer.parseInt(inputList[0]);
+                int cUpdate = clock.update(c);
+                Message m = new Message(cUpdate, inputList[2], inputList[1]);
+                MessageQueue q = new MessageQueue();
+                q.addMessage(m);
+                logger.info("clock is now " + cUpdate);
             }
         } catch (Exception e) {
             logger.warning(() -> "Error handling a connection: " + e);
         }
     }
 
+}
+
+class LamportClock {
+    private int counter;
+
+    public LamportClock(){
+        counter = 0;
+    }
+
+    public synchronized int tick(){
+        counter++;
+        return counter;
+    }
+
+    public synchronized int update(int t){
+        counter = Math.max(counter, t)+1;
+        return counter;
+    }
+}
+
+class Message implements Comparable<Message> {
+    private final int timestamp;
+    private final String text;
+    private final String sender;
+
+    public Message(int timestamp, String text, String sender){
+        this.timestamp = timestamp;
+        this.sender = sender;
+        this.text = text;
+    }
+
+    @Override
+    public int compareTo(Message other){
+        if(timestamp != other.timestamp){
+            return Integer.compare(timestamp, other.timestamp);
+        }
+        return sender.compareTo(other.sender);
+    }
+}
+
+class MessageQueue {
+    PriorityQueue<Message> q;
+
+    public MessageQueue() {
+        q = new PriorityQueue<>();
+    }
+
+    public synchronized void addMessage(Message m){
+        q.add(m);
+    }
+
+    
 }
