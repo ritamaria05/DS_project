@@ -8,9 +8,9 @@
 # Shared settings for every container (YAML anchor, reused below with <<: *common)
 x-common: &common
   build:
-    context: ../../../..       # project_repo (where the Dockerfile is)
+    context: ../../../.. # project_repo (where the Dockerfile is)
     dockerfile: Dockerfile
-  image: ds-project          # one image, used by all 6 containers
+  image: ds-project # one image, used by all 6 containers
   networks: [connections]
 
 services:

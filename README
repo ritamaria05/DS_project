@@ -12,7 +12,7 @@
 ```text
 .
 ├── Dockerfile # one image, used by the three exercises
-├── README.md
+├── README
 └── src/
     ├── ds/
     │   └── assignment/

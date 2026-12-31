@@ -1,15 +1,15 @@
 # Run from this folder:
-# docker compose -f docker-compose.yml up --build
-# docker compose -f docker-compose.yml down
+# docker compose -f docker-compose-malicious.yml up --build
+# docker compose -f docker-compose-malicious.yml down
 # Stop:
 # Ctrl+C, then  docker compose down
 
 # Shared settings for every container (YAML anchor, reused below with <<: *common)
 x-common: &common
   build:
-    context: ../../../..       # project_repo (where the Dockerfile is)
+    context: ../../../.. # project_repo (where the Dockerfile is)
     dockerfile: Dockerfile
-  image: ds-project          # one image, used by all 6 containers
+  image: ds-project # one image, used by all 6 containers
   networks: [connections]
 
 services:

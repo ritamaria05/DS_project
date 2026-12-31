@@ -220,7 +220,7 @@ class TokenListener implements Runnable {
 						logger.warning(() -> "no answer from server for " + request);
 						break;
 					}  else if (answer.startsWith("error:")) {
-						logger.warning(() -> request + "rejected: " + answer);
+						logger.warning(() -> request + " rejected: " + answer);
 					} else {
 						logger.info(() -> request + " = " + answer);
 					}
