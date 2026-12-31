@@ -61,6 +61,7 @@ public class Peer {
             myPeer.logger.severe("No arguments, can't run the program.");
             return;
         } else {
+            boolean malicious_peer = args.length==2 && "malicious".equals(args[1]);
             String links = args[0];
             String[] linkList = links.split(",");
             Listener l = new Listener(myPeer.logger, myHost, myPeer.clock, myPeer.q, myPeer);
@@ -78,6 +79,11 @@ public class Peer {
                 Thread.sleep((long) (time));
                 String word = words.get(myPeer.random.nextInt(words.size()));
                 myPeer.writeMessage("word", word);
+                if(malicious_peer){
+                    myPeer.writeForgedMessage(1, word);
+                    int clockValueAltered = myPeer.clock.getValue()+1000;
+                    myPeer.writeForgedMessage(clockValueAltered, word);
+                }
             }
 
         }
@@ -131,8 +137,12 @@ public class Peer {
 
     }
 
-    public synchronized String getHost() {
-        return host;
+    public synchronized void writeForgedMessage(int timestamp, String word){
+        String msg = "word:" + timestamp + ":" + host + ":" + word;     
+        for (PrintWriter out : connections.values()) {
+            out.println(msg);
+        }
+        logger.info("forged:" + msg);
     }
 
     public ArrayList<String> readFile(String filename) throws FileNotFoundException {
@@ -184,6 +194,7 @@ class ConnectionHandler implements Runnable {
     LamportClock clock;
     MessageQueue q;
     Peer p;
+    private static final int MARGIN = 100; // largest honest gap measured: 21
 
     public ConnectionHandler(Socket s, Logger logger, LamportClock clock, MessageQueue q, Peer p) {
         this.s = s;
@@ -194,13 +205,25 @@ class ConnectionHandler implements Runnable {
     }
 
     @Override
+    @SuppressWarnings("LoggerStringConcat")
     public void run() {
         try (
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));) {
             String input;
+            int last = 0;
             while ((input = in.readLine()) != null) {
                 String[] inputList = input.split(":", 4);
                 int c = Integer.parseInt(inputList[1]);
+                int clockValue = clock.getValue();
+                int gap = c-clockValue;
+                if(c<=last){
+                    logger.warning("REJECTED: the timestamp " + c + " is lower or equal than the last timestamp received from this sender " + last + " (message: " + input + ")");
+                    continue;
+                } else if (c>(clockValue+MARGIN)) {
+                    logger.warning("REJECTED: the timestamp " + c + " surpasses the margin " + MARGIN + " defined (timestamp - clockValue=" + gap  + ")");
+                    continue;
+                } 
+                last = c;
                 int cUpdate = clock.update(c);
                 logger.info("clock is now " + cUpdate);
                 if ("word".equals(inputList[0])) {
@@ -235,6 +258,10 @@ class LamportClock {
 
     public synchronized int update(int t) {
         counter = Math.max(counter, t) + 1;
+        return counter;
+    }
+
+    public synchronized int getValue(){
         return counter;
     }
 }
