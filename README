@@ -1,0 +1,111 @@
+# **Distributed Systems - Practical Assignment 2026/2027**
+**Author**: Rita Moreira (up202303885)
+
+
+## Requirements
+- Docker with Docker Compose;
+- Java is not needed: the code is compiled inside the image (JDK 21);
+- Only for the convergence plot and to generate the network: Python 3 and matplotlib.
+
+## Structure
+
+```text
+.
+├── Dockerfile # one image, used by the three exercises
+├── README.md
+└── src/
+    ├── ds/
+    │   └── assignment/
+    │       ├── p2p/ # Anti-entropy exercise
+    │       │   ├── Peer.java
+    │       │   ├── convergence.csv
+    │       │   ├── convergence.png
+    │       │   ├── convergence_plot.py
+    │       │   ├── docker-compose-1.yml
+    │       │   ├── docker-compose-2.yml
+    │       │   ├── docker-compose-convergence.yml
+    │       │   └── generate_network.py
+    │       ├── tom/ # Totally-ordered multicast exercise
+    │       │   ├── Peer.java
+    │       │   ├── docker-compose-malicious.yml
+    │       │   ├── docker-compose.yml
+    │       │   └── words.txt
+    │       └── tring/ # Token ring exercise
+    │           ├── Peer.java
+    │           ├── Server.java
+    │           └── docker-compose.yml
+    ├── poisson/ # Poisson process, provided by the teacher
+    │   └── PoissonProcess.java
+    └── scripts/ # scripts to run the exercises
+        ├── run_p2p.sh
+        ├── run_tring.sh
+        └── run_tom.sh
+```
+
+## Compile and run with Docker
+Run every command from this folder.
+For all exercises, the same Docker image is used. To build it, run:
+```bash
+docker compose -f src/ds/assignment/[exercise_folder]/[docker-compose file].yml up --build
+```
+To stop the containers, run:
+```bash
+docker compose -f src/ds/assignment/[exercise_folder]/[docker-compose file].yml down
+```
+To log one peer, run:
+```bash
+docker compose -f src/ds/assignment/[exercise_folder]/[docker-compose file].yml logs --no-log-prefix [peer name]
+```
+Note: Stop the containers before running another exercise.
+### Compile without Docker (JDK 21)
+```bash
+javac -d out $(find src -name "*.java")
+```
+
+## Exercises
+### 1. TOKEN RING
+**File**: ```src/ds/assignment/tring/docker-compose.yml```
+
+**Arguments**: ```Peer <server> <ring> [start]```
+
+**Description**: Five peers and a calculator server. Only the peer with the token sends requests to the server. The token is passed around the ring in a clockwise direction. The peer that starts with the token is the one that has the "start" argument.
+
+**EXTRA**: If a peer fails, the token skips it. To test, in another terminal:
+```bash
+docker compose -f src/ds/assignment/tring/docker-compose.yml stop [peer name]
+```
+
+**Limit**: If a peer crashes while it has the token, the token is lost and the system stops working.
+
+### 2. P2P Network with Anti-Entropy
+**Files**, in ```src/ds/assignment/p2p```: 
+- ```src/ds/assignment/p2p/docker-compose-1.yml```, every peer starts with a random value
+- ```src/ds/assignment/p2p/docker-compose-2.yml```, p1 starts with 1, the others with 0
+
+**Arguments**: ```Peer [initial value | random] [neighbours]```
+
+**Description**: Each peer has a value and a list of neighbours. On average 2 times per second, each peer sends its value to a random neighbour. When a peer receives a value, it updates its own value to the average of its own value and the received value, and the sender also updates its value and ends up with the average. The system converges to the average of all initial values. In the second file, all peers converge to 1/6. At 2 synchronizations per minute, this takes about 10 minutes. 
+
+**EXTRA**: Random connected network with N peers.The network can be generated randomly with ```generate_network.py```. The convergence plot can be generated with ```python3 src/ds/assignment/p2p/convergence_plot.py```. To test it out:
+```bash
+python3 src/ds/assignment/p2p/generate_network.py 10 
+LAMBDA=20 docker compose -f src/ds/assignment/p2p/docker-compose-convergence.yml up --build
+```
+**Results**: The convergence plot is generated in ```src/ds/assignment/p2p/convergence.png``` and the convergence time of each run is logged in ```src/ds/assignment/p2p/convergence.csv```. The plot takes 20/25 minutes to generate, and replaces the current results.
+
+### 3. TOTALLY-ORDERED MULTICAST
+**Files**, in ```src/ds/assignment/tom```:
+- ```src/ds/assignment/tom/docker-compose.yml```, all peers are honest
+- ```src/ds/assignment/tom/docker-compose-malicious.yml```, p6 is malicious and sends forged messages
+
+**Arguments**: ```Peer <other peers> [malicious]```
+
+**Description**: Each printed word appears as "DELIVERED timestamp:sender:word", in the same order in all peers.
+
+**EXTRA**: Messages with a reused, old or too into the future timestamp (more than 100 ahead of the local clock) are logged as "REJECTED" followed by the reason, and are not delivered.
+
+## Scripts
+To run the exercises, you can use the scripts in ```src/scripts```:
+- ```run_tring.sh``` - runs the token ring exercise;
+- ```run_p2p.sh``` - runs the anti-entropy exercise;
+- ```run_tom.sh``` - runs the totally-ordered multicast exercise.
