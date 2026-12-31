@@ -34,12 +34,12 @@
     │           ├── Peer.java
     │           ├── Server.java
     │           └── docker-compose.yml
-    ├── poisson/ # Poisson process, provided by the teacher
-    │   └── PoissonProcess.java
-    └── scripts/ # scripts to run the exercises
-        ├── run_p2p.sh
-        ├── run_tring.sh
-        └── run_tom.sh
+    └── poisson/ # Poisson process, provided by the teacher
+        └── PoissonProcess.java
+└── scripts/ # scripts to run the exercises
+    ├── run_p2p.sh
+    ├── run_tring.sh
+    └── run_tom.sh
 ```
 
 ## Compile and run with Docker
@@ -74,7 +74,7 @@ javac -d out $(find src -name "*.java")
 
 1. Start the ring:
 ```bash
-./src/scripts/run_tring.sh
+./scripts/run_tring.sh
 ```
 2. In another terminal, stop a peer (p1 to p5), for example p3:
 ```bash
@@ -94,7 +94,7 @@ If p3 did not have the token, p2 tries 5 times, logs "p3 is unreachable" and pas
 
 **Description**: Each peer has a value and a list of neighbours. On average 2 times per minute, each peer sends its value to a random neighbour. When a peer receives a value, it updates its own value to the average of its own value and the received value, and the sender also updates its value and ends up with the average. The system converges to the average of all initial values. In the second file, all peers converge to 1/6. At 2 synchronizations per minute, this takes about 10 minutes. 
 
-**EXTRA**: Random connected network with N peers.The network can be generated randomly with ```generate_network.py```. The convergence plot can be generated with ```python3 src/ds/assignment/p2p/convergence_plot.py```. To test it out:
+**EXTRA**: Random connected network with N peers. The network can be generated randomly with ```generate_network.py```. The convergence plot can be generated with ```python3 src/ds/assignment/p2p/convergence_plot.py```. To test it out:
 ```bash
 python3 src/ds/assignment/p2p/generate_network.py 10 
 LAMBDA=20 docker compose -f src/ds/assignment/p2p/docker-compose-convergence.yml up --build
@@ -113,7 +113,7 @@ LAMBDA=20 docker compose -f src/ds/assignment/p2p/docker-compose-convergence.yml
 **EXTRA**: Messages with a reused, old or too into the future timestamp (more than 100 ahead of the local clock) are logged as "REJECTED" followed by the reason, and are not delivered.
 
 ## Scripts
-To run the exercises, you can use the scripts in ```src/scripts```:
+To run the exercises, you can use the scripts in ```scripts```:
 - ```run_tring.sh``` - runs the token ring exercise until Ctrl+C;
 - ```run_p2p.sh 1``` - runs the anti-entropy exercise with random values;
 - ```run_p2p.sh 2``` - runs the anti-entropy exercise with p1 starting with 1 and the others with 0;
