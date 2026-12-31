@@ -219,7 +219,7 @@ class ConnectionHandler implements Runnable {
                     logger.warning("REJECTED: the timestamp " + c + " is lower or equal than the last timestamp received from this sender " + last + " (message: " + input + ")");
                     continue;
                 } else if (c>(clockValue+MARGIN)) {
-                    logger.warning("REJECTED: the timestamp " + c + " surpasses the margin " + MARGIN + " defined (timestamp - clockValue=" + gap  + ")");
+                    logger.warning("REJECTED: the timestamp " + c + " surpasses the margin " + MARGIN + " defined (timestamp - clockValue=" + gap  + "). Input: " + input);
                     continue;
                 } 
                 last = c;

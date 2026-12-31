@@ -70,7 +70,7 @@ class TokenListener implements Runnable {
 	static final int CONNECT_TIMEOUT_MS = 2000;
 	static final long LEAVE_DEADLINE_MS = 8000;
 	static final int READ_TIMEOUT_MS = 2000;
-	static final int HOLD_MS = 100;
+	static final int HOLD_MS = 1000;
 	String nextIP;
 	String serverIP;
     @SuppressWarnings("NonConstantLogger")
