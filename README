@@ -85,6 +85,8 @@ If p3 did not have the token, p2 tries 5 times, logs "p3 is unreachable" and pas
 
 **Limit**: If a peer crashes (docker kill) while it has the token, the token is lost and the system stops working.
 
+**Note**: In normal operation, each peer only uses its next peer. The full ring is given to every peer because of the extra: when a peer fails, the previous one needs to know who comes after it.
+
 ### 2. P2P Network with Anti-Entropy
 **Files**, in ```src/ds/assignment/p2p```: 
 - ```src/ds/assignment/p2p/docker-compose-1.yml```, every peer starts with a random value
