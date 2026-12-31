@@ -63,7 +63,7 @@ public class Peer {
     }
 }
 
-class TokenListener implements Runnable {
+class TokenListener implements Runnable { // Handles the token: sends the requests to the server from the queue, prints the answers, passes the token, and handles failures
 	static final int SERVER_PORT = 20000;
 	static final String TOKEN = "fcup";
 	static final int MAX_RETRIES = 5;
@@ -80,8 +80,8 @@ class TokenListener implements Runnable {
 	ConcurrentLinkedQueue<String> q;
 	ArrayList<String> ring;
 	String peername;
-	volatile boolean holding; // guarantees that a change made by one thread is ever seen by the other
-	volatile boolean leaving;
+	volatile boolean holding; // guarantees that a change made by one thread is always seen by the other: holding the token
+	volatile boolean leaving; // guarantees that a change made by one thread is always seen by the other: leaving the ring
 	
     public TokenListener(Logger logger, int tokenPort, String ipAddress, ConcurrentLinkedQueue<String> q, String serverIP, String peername, String ring) throws IOException {
 		this.logger = logger;
@@ -115,7 +115,7 @@ class TokenListener implements Runnable {
 						holding = true;
 						logger.info("got token from previous peer");
 						this.ring = new ArrayList<>(Arrays.asList(t[1].split(",")));
-						findPeer();
+						findPeer(); // in case the next peer left, finds the next one to send the token
 						handleToken();
 					} else {
 						logger.warning(() -> "expected token, got: " + token);
@@ -143,7 +143,7 @@ class TokenListener implements Runnable {
 				s.connect(new InetSocketAddress(nextIP, tokenPort), CONNECT_TIMEOUT_MS);
 				PrintWriter out = new PrintWriter(s.getOutputStream(), true);
 				if(leaving){
-					ArrayList<String> ring_clone = new ArrayList<>(ring);
+					ArrayList<String> ring_clone = new ArrayList<>(ring); // if the pass fails, findPeer() still needs this peer in the ring
 					ring_clone.remove(peername);
 					out.println(TOKEN + ":" + String.join(",", ring_clone));
 				} else {
@@ -155,7 +155,7 @@ class TokenListener implements Runnable {
 				logger.severe(() -> "could not pass token to " + nextIP + ": " + e.toString());
 				retries++;
 				Thread.sleep(1000);
-				// extra: handleFailure if we couldn't pass the token
+				// extra: handleFailure if we couldn't pass the token after MAX_RETRIES failed, we treat the peer as dead
 				if(retries>=MAX_RETRIES){
 					handleFailure();
 					retries = 0;
@@ -166,11 +166,11 @@ class TokenListener implements Runnable {
 
 	public void handleFailure(){
 		logger.warning(() -> nextIP + " is unreachable after " + MAX_RETRIES + " tries");
-		// remove nextIP
+		// remove nextIP if the peer is unreachable (left)
 		ring.remove(nextIP);
 		int size = ring.size();
 		if(size==1){
-			logger.warning(() -> "The ring has only one element, " + peername);
+			logger.warning(() -> "The ring has only one element, " + peername); // stops being a ring, the peer is isolated and doesn't pass the token to anyone except itself
 		}
 		findPeer();
 	}
@@ -203,7 +203,7 @@ class TokenListener implements Runnable {
 	public void handleToken() throws InterruptedException {
 		holding = true;
 		int size = q.size();
-		if (size==0 || leaving){
+		if (size==0 || leaving){ // if size==0, no requests to be sent or this peer is stopping - pass
 			passToken();
 			holding = false;
 		} else {
@@ -234,7 +234,7 @@ class TokenListener implements Runnable {
 		}
 	}
 
-	public final void findPeer(){
+	public final void findPeer(){ // finds the next peer to send the token, since a peer can be unreachable or can leave the ring
 		int i = ring.indexOf(peername);
 		String previous = nextIP;
 		if(i==-1){
@@ -249,7 +249,7 @@ class TokenListener implements Runnable {
 	}
 }
 
-class RequestGenerator implements Runnable {
+class RequestGenerator implements Runnable { // at random moments, creates a random operation and puts it in the peer's queue
 	static final String[] OPS = {"add", "sub", "mul", "div"};
 	ConcurrentLinkedQueue<String> q;
 	Logger logger;

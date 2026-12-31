@@ -16,7 +16,7 @@ import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 import poisson.PoissonProcess;
 
-class PeerValue {
+class PeerValue { // the peer value can be random from 0 to 1 or [0|1]
     private double v;
 
     public PeerValue(double v) {
@@ -35,6 +35,7 @@ class PeerValue {
         return oldValue;
     }
 
+    // adds the change instead of setting the average: v may have changed while sync waited for the reply, and setting it would lose that change
     public synchronized double addChange(double change) {
         v += change;
         System.out.println("VALUE " + v);
@@ -93,6 +94,7 @@ public class Peer {
     }
 
     public void register(String neighbour, ConcurrentHashMap<String,String> map) throws InterruptedException{
+        // registers with a neighbour: it adds me to its map, and I add it to mine. retries until it works
         boolean registered = false;
         while(!registered){
             try (Socket s = new Socket()) {
@@ -103,7 +105,7 @@ public class Peer {
                 s.setSoTimeout(1000);
                 String answer = in.readLine();
                 if("ok".equals(answer)){
-                    map.put(neighbour, neighbour);
+                    map.put(neighbour, neighbour); // name -> address: the same here, because Docker resolves the hostname
                     logger.info(() -> "Current map: " + map);
                     logger.info(() -> "Peer " + neighbour + " registered");
                     registered=true;
@@ -119,6 +121,7 @@ public class Peer {
     }
 
     void sync(PeerValue v, ConcurrentHashMap<String,String> map) throws InterruptedException{
+        // sends my value to a random neighbour and gets its old value back, so both end with the average
         ArrayList<String> peers = new ArrayList<>(map.keySet());
         if (peers.isEmpty()) {
             logger.info("No neighbours yet, skipping this sync");
@@ -147,7 +150,7 @@ public class Peer {
 
 }
 
-
+// waits for other peers: registers new neighbours and answers their synchronizations
 class Listener implements Runnable {
 	static final int PEER_PORT = 20000;
     static final int CONNECT_TIMEOUT_MS = 2000;
@@ -175,7 +178,7 @@ class Listener implements Runnable {
                 PrintWriter out = new PrintWriter(s.getOutputStream(), true);
 			) {
 				s.setSoTimeout(1000); // read timeout
-                String input = in.readLine(); // "register:p1"
+                String input = in.readLine(); // "register:p1" or "sync:0.25"
                 if(input != null){
                     String[] separate_input = input.split(":");
                     if(separate_input.length == 2 && "register".equals(separate_input[0])){
@@ -205,7 +208,7 @@ class Listener implements Runnable {
 
 
 }
-
+// at random moments (Poisson, 2 per minute), starts a synchronization with a random neighbour
 class Synchronizer implements Runnable {
     Peer peer;
     PeerValue v;

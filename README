@@ -13,7 +13,7 @@
 .
 ├── Dockerfile # one image, used by the three exercises
 ├── README
-└── src/
+├── src/
     ├── ds/
     │   └── assignment/
     │       ├── p2p/ # Anti-entropy exercise

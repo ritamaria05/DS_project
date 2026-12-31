@@ -70,6 +70,7 @@ public class Peer {
             for (String peer : linkList) {
                 myPeer.connectPeer(peer);
             }
+            // only start reading after connecting to everyone, so that the acks reach all the peers
             new Thread(l).start();
             ArrayList<String> words = myPeer.readFile("words.txt");
             myPeer.logger.info(() -> myHost + " table:" + myPeer.IPTable);
@@ -118,6 +119,8 @@ public class Peer {
         }
     }
 
+    // takes the timestamp and sends in one step (synchronized), so messages leave in timestamp order
+    // otherwise an ack wouldn't guarantee that no earlier message is still to come.
     public synchronized void writeMessage(String type, String rest) {
         int c = clock.tick();
         String msg = type + ":" + c + ":" + host + ":" + rest;
@@ -136,6 +139,7 @@ public class Peer {
 
     }
 
+    // only for testing: sends a false timestamp, without changing this peer's clock or queue
     public synchronized void writeForgedMessage(int timestamp, String word){
         String msg = "word:" + timestamp + ":" + host + ":" + word;     
         for (PrintWriter out : connections.values()) {
@@ -155,6 +159,7 @@ public class Peer {
     }
 }
 
+// accepts connections and starts one ConnectionHandler thread for each peer
 class Listener implements Runnable {
     static final int PEER_PORT = 20000;
     @SuppressWarnings("NonConstantLogger")
@@ -187,6 +192,7 @@ class Listener implements Runnable {
 
 }
 
+// reads the messages of one peer: rejects forged timestamps, acknowledges words and counts acks
 class ConnectionHandler implements Runnable {
     Socket s;
     Logger logger;
@@ -209,12 +215,13 @@ class ConnectionHandler implements Runnable {
         try (
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));) {
             String input;
-            int last = 0;
+            int last = 0; // last accepted timestamp of this peer
             while ((input = in.readLine()) != null) {
                 String[] inputList = input.split(":", 4);
                 int c = Integer.parseInt(inputList[1]);
                 int clockValue = clock.getValue();
                 int gap = c-clockValue;
+                // check before updating the clock, or a forged future timestamp would push the clock forward
                 if(c<=last){
                     logger.warning("REJECTED: the timestamp " + c + " is lower or equal than the last timestamp received from this sender " + last + " (message: " + input + ")");
                     continue;
@@ -222,7 +229,7 @@ class ConnectionHandler implements Runnable {
                     logger.warning("REJECTED: the timestamp " + c + " surpasses the margin " + MARGIN + " defined (timestamp - clockValue=" + gap  + "). Input: " + input);
                     continue;
                 } 
-                last = c;
+                last = c; // only accepted messages count
                 int cUpdate = clock.update(c);
                 logger.info("clock is now " + cUpdate);
                 if ("word".equals(inputList[0])) {
@@ -243,6 +250,7 @@ class ConnectionHandler implements Runnable {
 
 }
 
+// lamport clock: +1 when sending, max(mine, received) + 1 when receiving
 class LamportClock {
     private int counter;
 
@@ -265,6 +273,7 @@ class LamportClock {
     }
 }
 
+// a word with its timestamp and sender, its key (timestamp:sender) is unique
 class Message implements Comparable<Message> {
     private final int timestamp;
     private final String text;
@@ -277,6 +286,7 @@ class Message implements Comparable<Message> {
     }
 
     @Override
+    // global order: smaller timestamp first; if equal, the sender's name decides, the same way in every peer
     public int compareTo(Message other) {
         if (timestamp != other.timestamp) {
             return Integer.compare(timestamp, other.timestamp);
@@ -296,10 +306,11 @@ class Message implements Comparable<Message> {
     }
 }
 
+// words waiting to be printed, in the global order, and the acks each one has received
 class MessageQueue {
     PriorityQueue<Message> q;
     Map<String, Set<String>> map;
-    private static final int ACKS_NEEDED = 5;
+    private static final int ACKS_NEEDED = 5; // everyone except the author: the word itself already carries the author's timestamp
 
     public MessageQueue() {
         q = new PriorityQueue<>();
@@ -314,6 +325,7 @@ class MessageQueue {
         return q.size();
     }
 
+    // an ack can arrive before its word, so the entry is created here if it doesn't exist yet
     public synchronized int addAck(String key, String peer) {
         if (!map.containsKey(key)) {
             Set<String> s = new HashSet<>();
@@ -325,6 +337,8 @@ class MessageQueue {
         return count;
     }
 
+    // prints a word only when it is first in the queue and has all its acks
+    // it's a loop because printing one word can unblock the next ones.
     private synchronized void deliver() {
         while (!q.isEmpty()) {
             Message head = q.peek();
