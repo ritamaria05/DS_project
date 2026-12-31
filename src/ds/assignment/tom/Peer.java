@@ -59,7 +59,6 @@ public class Peer {
         Peer myPeer = new Peer(myHost);
         if (args.length == 0) {
             myPeer.logger.severe("No arguments, can't run the program.");
-            return;
         } else {
             boolean malicious_peer = args.length==2 && "malicious".equals(args[1]);
             String links = args[0];
@@ -125,15 +124,15 @@ public class Peer {
         if ("word".equals(type)) {
             Message m = new Message(c, rest, host);
             q.addMessage(m);
-            logger.info("queue size:" + q.size());
+            logger.info(() -> "queue size:" + q.size());
         } else if ("ack".equals(type)) {
             int v = q.addAck(rest, host);
-            logger.info(rest + " has " + v + " acks");
+            logger.info(() -> rest + " has " + v + " acks");
         }
         for (PrintWriter out : connections.values()) {
             out.println(msg);
         }
-        logger.info("sent:" + msg);
+        logger.info(() -> "sent:" + msg);
 
     }
 
@@ -142,7 +141,7 @@ public class Peer {
         for (PrintWriter out : connections.values()) {
             out.println(msg);
         }
-        logger.info("forged:" + msg);
+        logger.info(() -> "forged:" + msg);
     }
 
     public ArrayList<String> readFile(String filename) throws FileNotFoundException {

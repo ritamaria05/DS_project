@@ -104,21 +104,21 @@ public class Peer {
                 String answer = in.readLine();
                 if("ok".equals(answer)){
                     map.put(neighbour, neighbour);
-                    logger.info("Current map: " + map);
-                    logger.info("Peer " + neighbour + " registered");
+                    logger.info(() -> "Current map: " + map);
+                    logger.info(() -> "Peer " + neighbour + " registered");
                     registered=true;
                 } else {
-                    logger.warning("Peer " + neighbour + " could not be registered");
+                    logger.warning(() ->"Peer " + neighbour + " could not be registered");
                 }
                 
             } catch (Exception e) {
-                logger.warning("Error registering a peer:" + e.getMessage());
+                logger.warning(() ->"Error registering a peer:" + e.getMessage());
             }
             if(!registered) {Thread.sleep(1000);}
         }
     }
 
-    public void sync(PeerValue v, ConcurrentHashMap<String,String> map) throws InterruptedException{
+    void sync(PeerValue v, ConcurrentHashMap<String,String> map) throws InterruptedException{
         ArrayList<String> peers = new ArrayList<>(map.keySet());
         if (peers.isEmpty()) {
             logger.info("No neighbours yet, skipping this sync");
@@ -185,7 +185,7 @@ class Listener implements Runnable {
                         out.println("ok");
                         logger.info(() -> "Peer registered: " + newPeer);
                     } else if (separate_input.length == 2 && "sync".equals(separate_input[0])) {
-                        double newValue = Double.valueOf(separate_input[1]);
+                        double newValue = Double.parseDouble(separate_input[1]);
                         double oldValue = v.updateValue(newValue);
                         out.println(oldValue);
                         logger.info(() -> "Old value " + oldValue + " now averaged with " + newValue);

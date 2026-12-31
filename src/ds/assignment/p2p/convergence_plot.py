@@ -14,14 +14,14 @@ COMPOSE_FILE = FOLDER / "docker-compose-convergence.yml"
 CSV_FILE = FOLDER / "convergence.csv"
 PLOT_FILE = FOLDER / "convergence.png"
 
-SIZES = [5, 10, 15, 20]   # values of N
-RUNS = 5                  # random networks per N
-TOLERANCE = 0.05          # converged = every peer within 5% of 1/N
-REAL_LAMBDA = 2           # syncs per minute in the assignment
-FAST_LAMBDA = 60          # syncs per minute in the experiments
-TIMEOUT = 600             # give up on a run after this many seconds
+SIZES = [5, 10, 15, 20] # values of N
+RUNS = 5 # random networks per N
+TOLERANCE = 0.05 # converged = every peer within 5% of 1/N
+REAL_LAMBDA = 2 # syncs per minute in the assignment
+FAST_LAMBDA = 60 # syncs per minute in the experiments
+TIMEOUT = 600 # give up on a run after this many seconds
 
-# "p3-1  | VALUE 0.25"  ->  p3, 0.25
+# "p3-1|VALUE 0.25" -> p3, 0.25
 VALUE_LINE = re.compile(r"^(p\d+)-1\s*\|\s*VALUE (\S+)")
 # logged by register(), once per link
 LINK_LINE = re.compile(r"INFO: Peer p\d+ registered")
@@ -30,21 +30,18 @@ LINK_LINE = re.compile(r"INFO: Peer p\d+ registered")
 def compose(*args):
     """Run a docker compose command and wait for it to finish."""
     env = dict(os.environ, LAMBDA=str(FAST_LAMBDA))
-    subprocess.run(["docker", "compose", "-f", str(COMPOSE_FILE), *args],
-                   env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["docker", "compose", "-f", str(COMPOSE_FILE), *args], env=env, check=True, capture_output=True, text=True)
 
 
 def measure(n):
     """Read the logs until all n peers are close to 1/n. Return the seconds it took."""
     target = 1 / n
-    values = {}      # latest value of each peer
-    links = 0        # links registered so far
-    start = None     # when the network was complete
+    values = {} # latest value of each peer
+    links = 0 # links registered so far
+    start = None # when the network was complete
     deadline = time.monotonic() + TIMEOUT
 
-    logs = subprocess.Popen(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "logs", "-f", "--no-color"],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    logs = subprocess.Popen(["docker", "compose", "-f", str(COMPOSE_FILE), "logs", "-f", "--no-color"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         for line in logs.stdout:
             now = time.monotonic()
